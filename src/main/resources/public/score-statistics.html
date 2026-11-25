@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="renderer" content="webkit">
+<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no" />
+<title>成绩统计</title>
+<link rel="stylesheet" type="text/css" href="assets/admin/layui/css/layui.css" />
+<link rel="stylesheet" type="text/css" href="assets/admin/css/admin.css" />
+</head>
+<body>
+	<div class="page-content-wrap">
+		<h5 style="text-align:center;font-size: 20px;line-height: 25px;color:#666">班级成绩统计</h5>
+		<hr>
+		
+		<!-- 班级选择 -->
+		<div class="layui-form-item" style="margin: 20px;">
+			<label class="layui-form-label">选择班级</label>
+			<div class="layui-input-inline">
+				<select id="classSelect" lay-filter="classSelect">
+					<option value="">全部班级</option>
+				</select>
+			</div>
+			<button class="layui-btn layui-btn-normal" id="queryBtn">查询</button>
+		</div>
+		
+		<!-- 统计表格 -->
+		<div class="layui-card" style="margin: 20px;">
+			<div class="layui-card-header">班级统计信息</div>
+			<div class="layui-card-body">
+				<table class="layui-table" id="statisticsTable">
+					<thead>
+						<tr>
+							<th>班级名称</th>
+							<th>学生人数</th>
+							<th>平均分</th>
+							<th>最高分</th>
+							<th>最低分</th>
+							<th>优秀人数(260+)</th>
+							<th>及格人数(200-260)</th>
+							<th>不及格人数(&lt;200)</th>
+							<th>优秀率</th>
+							<th>及格率</th>
+							<th>不及格率</th>
+						</tr>
+					</thead>
+					<tbody id="statisticsBody">
+					</tbody>
+				</table>
+			</div>
+		</div>
+		
+		<!-- 图表区域 -->
+		<div class="layui-row layui-col-space15" style="margin: 20px;">
+			<div class="layui-col-md6">
+				<div class="layui-card">
+					<div class="layui-card-header">班级成绩分布</div>
+					<div class="layui-card-body">
+						<div id="scoreDistributionChart" style="width: 100%; height: 400px;"></div>
+					</div>
+				</div>
+			</div>
+			<div class="layui-col-md6">
+				<div class="layui-card">
+					<div class="layui-card-header">班级平均分对比</div>
+					<div class="layui-card-body">
+						<div id="avgScoreChart" style="width: 100%; height: 400px;"></div>
+					</div>
+				</div>
+			</div>
+		</div>
+		
+		<div class="layui-row layui-col-space15" style="margin: 20px;">
+			<div class="layui-col-md12">
+				<div class="layui-card">
+					<div class="layui-card-header">班级成绩统计（最高分/最低分/平均分）</div>
+					<div class="layui-card-body">
+						<div id="scoreCompareChart" style="width: 100%; height: 400px;"></div>
+					</div>
+				</div>
+			</div>
+		</div>
+		
+		<hr>
+		<h5 style="text-align: center;">学生成绩管理系统</h5>
+	</div>
+	
+	<script src="assets/js/jquery-3.3.1.min.js"></script>
+	<script src="assets/admin/layui/layui.all.js" type="text/javascript" charset="utf-8"></script>
+	<script src="assets/admin/lib/echarts/echarts-all.js"></script>
+	<script>
+		// 等待页面和脚本加载完成
+		$(document).ready(function() {
+			// 检查 ECharts 是否加载
+			if (typeof echarts === 'undefined') {
+				console.error('ECharts 未加载，尝试加载 echarts.js');
+				var script = document.createElement('script');
+				script.src = 'assets/admin/lib/echarts/echarts.js';
+				script.onload = function() {
+					if (typeof echarts !== 'undefined') {
+						initPage();
+					} else {
+						console.error('ECharts 加载失败');
+						alert('图表库加载失败，请刷新页面重试');
+					}
+				};
+				script.onerror = function() {
+					console.error('ECharts 所有版本加载失败');
+					alert('图表库加载失败，请检查文件是否存在');
+				};
+				document.head.appendChild(script);
+			} else {
+				initPage();
+			}
+		});
+		
+		function initPage() {
+			layui.use(['form'], function() {
+				var $ = layui.jquery || window.$;
+				var form = layui.form;
+				var layer = layui.layer;
+				
+				// 检查 ECharts 是否可用
+				if (typeof echarts === 'undefined') {
+					layer.msg('图表库加载失败，请刷新页面重试', {icon: 5});
+					return;
+				}
+				
+				var distributionChart = echarts.init(document.getElementById('scoreDistributionChart'));
+				var avgScoreChart = echarts.init(document.getElementById('avgScoreChart'));
+				var scoreCompareChart = echarts.init(document.getElementById('scoreCompareChart'));
+			
+			// 加载班级下拉框
+			$.ajax({
+				type: "POST",
+				dataType: "json",
+				url: "/class/classSelect",
+				success: function(result) {
+					console.log('班级下拉框接口返回:', result);
+					if (result && result.code == "0" && result.data) {
+						var html = '<option value="">全部班级</option>';
+						if (result.data.length > 0) {
+							$.each(result.data, function(index, item) {
+								html += '<option value="' + item.classId + '">' + item.className + '</option>';
+							});
+						} else {
+							html += '<option value="">暂无班级数据</option>';
+						}
+						$('#classSelect').html(html);
+						form.render('select');
+					} else {
+						console.error('班级下拉框加载失败:', result);
+						layer.msg('加载班级列表失败', {icon: 5});
+					}
+				},
+				error: function(xhr, status, error) {
+					console.error('班级下拉框请求失败:', status, error);
+					layer.msg('请求班级列表失败：' + (error || status), {icon: 5});
+				}
+			});
+			
+			// 查询统计信息
+			function loadStatistics(classId) {
+				var url, data;
+				if (classId && classId !== '' && classId !== null) {
+					url = '/class/getClassStatistics';
+					data = {classId: parseInt(classId)};
+				} else {
+					url = '/class/getAllClassStatistics';
+					data = {};
+				}
+				
+				// 显示加载提示
+				var loadIndex = layer.load(2, {time: 10000});
+				
+				$.ajax({
+					type: "POST",
+					dataType: "json",
+					url: url,
+					data: data,
+					timeout: 10000,
+					success: function(result) {
+						layer.close(loadIndex);
+						console.log('统计接口返回:', result);
+						console.log('接口URL:', url);
+						console.log('请求参数:', data);
+						
+						if (result && result.code == "0") {
+							var dataList = [];
+							if (classId && classId !== '' && classId !== null) {
+								// 单个班级统计
+								if (result.data) {
+									dataList = [result.data];
+								}
+							} else {
+								// 所有班级统计
+								if (result.data && Array.isArray(result.data)) {
+									dataList = result.data;
+								} else if (result.data) {
+									dataList = [result.data];
+								}
+							}
+							
+							console.log('处理后的数据列表:', dataList);
+							
+							if (dataList.length === 0) {
+								layer.msg('暂无统计数据', {icon: 0, time: 2000});
+								$('#statisticsBody').html('<tr><td colspan="11" style="text-align:center;color:#999;padding:20px;">暂无数据</td></tr>');
+								// 清空图表
+								distributionChart.clear();
+								avgScoreChart.clear();
+								scoreCompareChart.clear();
+							} else {
+								renderTable(dataList);
+								renderCharts(dataList);
+							}
+						} else {
+							var errorMsg = result ? (result.msg || '查询失败') : '接口返回异常';
+							console.error('查询失败:', result);
+							layer.msg(errorMsg, {icon: 5});
+							$('#statisticsBody').html('<tr><td colspan="11" style="text-align:center;color:#999;padding:20px;">' + errorMsg + '</td></tr>');
+						}
+					},
+					error: function(xhr, status, error) {
+						layer.close(loadIndex);
+						console.error('统计接口错误:', {
+							status: status,
+							error: error,
+							responseText: xhr.responseText,
+							statusCode: xhr.status
+						});
+						var errorMsg = '请求失败';
+						if (status === 'timeout') {
+							errorMsg = '请求超时，请稍后重试';
+						} else if (xhr.status === 404) {
+							errorMsg = '接口不存在，请检查路径';
+						} else if (xhr.status === 500) {
+							errorMsg = '服务器错误，请检查后端日志';
+						} else {
+							errorMsg = '请求失败：' + (error || status);
+						}
+						layer.msg(errorMsg, {icon: 5, time: 3000});
+						$('#statisticsBody').html('<tr><td colspan="11" style="text-align:center;color:#999;padding:20px;">' + errorMsg + '</td></tr>');
+					}
+				});
+			}
+			
+			// 渲染表格
+			function renderTable(data) {
+				if (!data || data.length === 0) {
+					$('#statisticsBody').html('<tr><td colspan="11" style="text-align:center;color:#999;">暂无数据</td></tr>');
+					return;
+				}
+				
+				var html = '';
+				$.each(data, function(index, item) {
+					if (item) {
+						html += '<tr>';
+						html += '<td>' + (item.className || '未命名班级') + '</td>';
+						html += '<td>' + (item.studentCount || 0) + '</td>';
+						html += '<td>' + (item.avgScore ? parseFloat(item.avgScore).toFixed(2) : '0.00') + '</td>';
+						html += '<td>' + (item.maxScore ? parseFloat(item.maxScore).toFixed(2) : '0.00') + '</td>';
+						html += '<td>' + (item.minScore ? parseFloat(item.minScore).toFixed(2) : '0.00') + '</td>';
+						html += '<td>' + (item.excellentCount || 0) + '</td>';
+						html += '<td>' + (item.passCount || 0) + '</td>';
+						html += '<td>' + (item.failCount || 0) + '</td>';
+						html += '<td>' + (item.excellentRate ? parseFloat(item.excellentRate).toFixed(2) + '%' : '0.00%') + '</td>';
+						html += '<td>' + (item.passRate ? parseFloat(item.passRate).toFixed(2) + '%' : '0.00%') + '</td>';
+						html += '<td>' + (item.failRate ? parseFloat(item.failRate).toFixed(2) + '%' : '0.00%') + '</td>';
+						html += '</tr>';
+					}
+				});
+				$('#statisticsBody').html(html);
+			}
+			
+			// 渲染图表
+			function renderCharts(data) {
+				if (!data || data.length === 0) {
+					return;
+				}
+				
+				var classNames = [];
+				var excellentCounts = [];
+				var passCounts = [];
+				var failCounts = [];
+				var avgScores = [];
+				var maxScores = [];
+				var minScores = [];
+				
+				$.each(data, function(index, item) {
+					if (item) {
+						classNames.push(item.className || '未命名班级');
+						excellentCounts.push(item.excellentCount || 0);
+						passCounts.push(item.passCount || 0);
+						failCounts.push(item.failCount || 0);
+						avgScores.push(item.avgScore ? parseFloat(parseFloat(item.avgScore).toFixed(2)) : 0);
+						maxScores.push(item.maxScore ? parseFloat(parseFloat(item.maxScore).toFixed(2)) : 0);
+						minScores.push(item.minScore ? parseFloat(parseFloat(item.minScore).toFixed(2)) : 0);
+					}
+				});
+				
+				// 渐变颜色生成（ECharts 2 兼容）
+				function makeAvgColors(values) {
+					var palette = ['#667eea', '#f093fb', '#43cea2', '#f7971e', '#11998e', '#ee5a6f', '#1E9FFF', '#FFB800'];
+					return values.map(function(_, i){ return palette[i % palette.length]; });
+				}
+
+				// 成绩分布图（堆叠分组柱状）
+				distributionChart.setOption({
+					tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}},
+					legend: {data: ['优秀', '及格', '不及格'], top: 0, textStyle:{color:'#666'}},
+					grid: {top: 40, left: 40, right: 20, bottom: 30, containLabel: true},
+					xAxis: {type: 'category', data: classNames, axisLine:{lineStyle:{color:'#ccc'}}},
+					yAxis: {type: 'value', name: '人数', splitLine:{lineStyle:{color:'#eee'}}},
+					series: [
+						{name: '优秀',  type: 'bar', data: excellentCounts, barMaxWidth: 28,
+						 itemStyle: {normal: {color: '#43cea2', barBorderRadius: [4,4,0,0]}}},
+						{name: '及格',  type: 'bar', data: passCounts, barMaxWidth: 28,
+						 itemStyle: {normal: {color: '#1E9FFF', barBorderRadius: [4,4,0,0]}}},
+						{name: '不及格', type: 'bar', data: failCounts, barMaxWidth: 28,
+						 itemStyle: {normal: {color: '#FF5722', barBorderRadius: [4,4,0,0]}}}
+					]
+				}, true);
+				
+				// 平均分对比图（不同班级不同颜色）
+				var avgPalette = makeAvgColors(avgScores);
+				var avgData = avgScores.map(function(v, i){
+					return { value: v, itemStyle: { normal: { color: avgPalette[i], barBorderRadius:[6,6,0,0] } } };
+				});
+				avgScoreChart.setOption({
+					tooltip: {trigger: 'axis'},
+					grid: {top: 40, left: 40, right: 20, bottom: 30, containLabel: true},
+					xAxis: {type: 'category', data: classNames, axisLine:{lineStyle:{color:'#ccc'}}},
+					yAxis: {type: 'value', name: '平均分', splitLine:{lineStyle:{color:'#eee'}}},
+					series: [{
+						name: '平均分', type: 'bar', data: avgData, barMaxWidth: 50,
+						itemStyle: {normal: {label: {show: true, position: 'top', textStyle:{color:'#555', fontWeight:'bold'}}}}
+					}]
+				}, true);
+				
+				// 成绩对比图
+				scoreCompareChart.setOption({
+					tooltip: {trigger: 'axis', axisPointer: {type: 'shadow'}},
+					legend: {data: ['最高分', '平均分', '最低分'], top: 0},
+					grid: {top: 40, left: 40, right: 20, bottom: 30, containLabel: true},
+					xAxis: {type: 'category', data: classNames, axisLine:{lineStyle:{color:'#ccc'}}},
+					yAxis: {type: 'value', name: '分数', splitLine:{lineStyle:{color:'#eee'}}},
+					series: [
+						{name: '最高分', type: 'bar', data: maxScores, barMaxWidth: 24,
+						 itemStyle: {normal: {color: '#43cea2', barBorderRadius:[4,4,0,0]}}},
+						{name: '平均分', type: 'bar', data: avgScores, barMaxWidth: 24,
+						 itemStyle: {normal: {color: '#667eea', barBorderRadius:[4,4,0,0]}}},
+						{name: '最低分', type: 'bar', data: minScores, barMaxWidth: 24,
+						 itemStyle: {normal: {color: '#ee5a6f', barBorderRadius:[4,4,0,0]}}}
+					]
+				}, true);
+			}
+			
+			// 查询按钮
+			$('#queryBtn').on('click', function() {
+				var classId = $('#classSelect').val();
+				loadStatistics(classId);
+			});
+			
+			// 延迟初始化加载，确保页面元素已渲染
+			setTimeout(function() {
+				loadStatistics('');
+			}, 500);
+			
+				// 窗口大小改变时重新渲染图表
+				window.onresize = function() {
+					distributionChart.resize();
+					avgScoreChart.resize();
+					scoreCompareChart.resize();
+				};
+			});
+		}
+	</script>
+</body>
+</html>
+

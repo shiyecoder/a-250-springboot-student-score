@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
+	<title>学生成绩管理系统 · 登录</title>
+	<link rel="stylesheet" href="assets/admin/layui/css/layui.css">
+	<link rel="stylesheet" href="assets/admin/css/login-modern.css">
+	<script src="assets/js/jquery-3.3.1.min.js"></script>
+</head>
+<body>
+<div class="floating-shapes">
+	<span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
+
+<div class="login-wrap">
+	<div class="login-card">
+		<h3>欢 迎 登 录</h3>
+		<div class="subtitle">学生成绩管理系统</div>
+
+		<form id="loginForm" autocomplete="off">
+			<div class="field">
+				<label>账号</label>
+				<i class="layui-icon layui-icon-username icon"></i>
+				<input class="input" type="text" name="userName" placeholder="请输入用户名 / 学号" maxlength="10" autocomplete="off">
+			</div>
+			<div class="field">
+				<label>密码</label>
+				<i class="layui-icon layui-icon-password icon"></i>
+				<input class="input" type="password" name="password" placeholder="请输入密码" maxlength="12" autocomplete="new-password">
+			</div>
+
+			<div class="role-group">
+				<input type="radio" id="roleTeacher" name="type" value="1" checked>
+				<label for="roleTeacher">教 师</label>
+				<input type="radio" id="roleStudent" name="type" value="2">
+				<label for="roleStudent">学 生</label>
+			</div>
+
+			<div class="btn-row">
+				<button type="button" class="btn btn-primary" id="loginBtn">登 录</button>
+				<button type="reset" class="btn btn-ghost">重 置</button>
+			</div>
+		</form>
+
+		<div class="copyright">© 2026 学生成绩管理系统</div>
+	</div>
+</div>
+
+<script src="assets/admin/layui/layui.all.js" charset="utf-8"></script>
+<script>
+layui.use(['layer'], function () {
+	var layer = layui.layer;
+	var $ = layui.jquery;
+	var submitting = false;
+
+	function getField(name) { return $("input[name='" + name + "']").val(); }
+	function getType()      { return $("input[name='type']:checked").val(); }
+
+	function validate(userName, password, type) {
+		if (!userName) return '请输入用户名/学号';
+		if (type === '1' && userName.length < 4) return '教师用户名至少4位';
+		if (type === '2' && !/^\d{6,10}$/.test(userName)) return '学生请输入6-10位学号';
+		if (!password || password.length < 5 || password.length > 12) return '密码必须5-12位';
+		return null;
+	}
+
+	function doLogin() {
+		if (submitting) return;
+		var userName = getField('userName').trim();
+		var password = getField('password');
+		var type     = getType();
+		var err = validate(userName, password, type);
+		if (err) { layer.msg(err, { icon: 2, time: 1800 }); return; }
+
+		submitting = true;
+		var loadIndex = layer.load(2, { shade: [0.3, '#000'], time: 15000 });
+		var url = type === '1' ? '/user/login' : '/user/studentLogin';
+
+		$.ajax({
+			type: 'POST', dataType: 'json', url: url, timeout: 10000,
+			data: { userName: userName, password: password, type: type },
+			success: function (result) {
+				layer.close(loadIndex); submitting = false;
+				if (result && result.code === '0') {
+					layer.msg('登录成功，正在跳转...', { icon: 1, time: 900 }, function () {
+						location.href = type === '1' ? '/index.html' : '/student-index.html';
+					});
+				} else {
+					layer.msg((result && result.msg) || '用户名或密码错误', { icon: 5, time: 2000 });
+				}
+			},
+			error: function (xhr, status) {
+				layer.close(loadIndex); submitting = false;
+				var msg = status === 'timeout' ? '请求超时，请重试' : (xhr.status === 404 ? '接口不存在' : '服务器错误');
+				layer.msg(msg, { icon: 5, time: 2000 });
+			}
+		});
+	}
+
+	$('#loginBtn').on('click', doLogin);
+	$(document).on('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+});
+</script>
+</body>
+</html>

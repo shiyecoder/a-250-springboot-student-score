@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no" />
+<title>批量导入学生</title>
+<link rel="stylesheet" type="text/css" href="assets/admin/layui/css/layui.css" />
+<link rel="stylesheet" type="text/css" href="assets/admin/css/admin.css" />
+</head>
+<body>
+<div class="page-content-wrap" style="padding: 20px;">
+	<div class="layui-card">
+		<div class="layui-card-header">批量导入学生</div>
+		<div class="layui-card-body">
+			<form class="layui-form">
+				<div class="layui-form-item">
+					<label class="layui-form-label">选择文件</label>
+					<div class="layui-input-block">
+						<button type="button" class="layui-btn" id="uploadBtn">
+							<i class="layui-icon">&#xe67c;</i>选择 Excel 文件
+						</button>
+						<input type="file" id="fileInput" style="display:none;" accept=".xls,.xlsx">
+						<span id="fileName" style="margin-left: 10px; color: #666;"></span>
+					</div>
+				</div>
+				<div class="layui-form-item">
+					<label class="layui-form-label">文件格式</label>
+					<div class="layui-input-block">
+						<p style="color: #999; line-height: 24px;">
+							第一行为表头，从第二行开始填写：<br>
+							<b>学号 | 姓名 | 性别(男/女) | 班级ID | 初始密码(可空,默认学号)</b><br>
+							示例：202901 | 张三 | 男 | 1 |
+						</p>
+					</div>
+				</div>
+				<div class="layui-form-item">
+					<div class="layui-input-block">
+						<button type="button" class="layui-btn layui-btn-normal" id="importBtn">开始导入</button>
+						<button type="button" class="layui-btn layui-btn-warm" id="downloadTemplate">下载模板</button>
+						<button type="button" class="layui-btn layui-btn-primary" id="cancelBtn">取消</button>
+					</div>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+<script src="assets/admin/layui/layui.all.js" type="text/javascript" charset="utf-8"></script>
+<script>
+layui.use(['form'], function(){
+	var $ = layui.jquery;
+	var layer = layui.layer;
+	var selectedFile = null;
+
+	$('#uploadBtn').on('click', function(){ $('#fileInput').click(); });
+	$('#fileInput').on('change', function(e){
+		var f = e.target.files[0];
+		if (f) { selectedFile = f; $('#fileName').text('已选择：' + f.name); }
+	});
+	$('#downloadTemplate').on('click', function(){ window.location.href = '/student/exportStudentTemplate'; });
+	$('#cancelBtn').on('click', function(){
+		var idx = parent.layer.getFrameIndex(window.name);
+		parent.layer.close(idx);
+	});
+
+	$('#importBtn').on('click', function(){
+		if (!selectedFile) { layer.msg('请先选择文件', { icon: 2 }); return; }
+		var fd = new FormData();
+		fd.append('file', selectedFile);
+		var loadIdx = layer.load(2);
+		$.ajax({
+			url: '/student/batchImportStudent', type: 'POST',
+			data: fd, processData: false, contentType: false,
+			success: function(result){
+				layer.close(loadIdx);
+				if (result && result.code === '0') {
+					parent.layer.msg(result.msg || '导入成功', { icon: 1 });
+					if (parent.layui && parent.layui.table) {
+						parent.layui.table.reload('idTest', { page: { curr: 1 } });
+					}
+					var idx = parent.layer.getFrameIndex(window.name);
+					parent.layer.close(idx);
+				} else {
+					layer.msg((result && result.msg) || '导入失败', { icon: 5 });
+				}
+			},
+			error: function(){ layer.close(loadIdx); layer.msg('服务器错误', { icon: 5 }); }
+		});
+	});
+});
+</script>
+</body>
+</html>

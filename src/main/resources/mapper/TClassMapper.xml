@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.score.dao.TClassMapper">
+  <resultMap id="BaseResultMap" type="com.score.bean.TClass">
+    <id column="class_id" jdbcType="INTEGER" property="classId" />
+    <result column="class_name" jdbcType="VARCHAR" property="className" />
+    <result column="class_grade" jdbcType="VARCHAR" property="classGrade" />
+  </resultMap>
+  
+  <resultMap id="StatisticsResultMap" type="com.score.bean.TClass" extends="BaseResultMap">
+    <result column="student_count" jdbcType="INTEGER" property="studentCount" />
+    <result column="avg_score" jdbcType="DOUBLE" property="avgScore" />
+    <result column="max_score" jdbcType="DOUBLE" property="maxScore" />
+    <result column="min_score" jdbcType="DOUBLE" property="minScore" />
+    <result column="excellent_count" jdbcType="INTEGER" property="excellentCount" />
+    <result column="pass_count" jdbcType="INTEGER" property="passCount" />
+    <result column="fail_count" jdbcType="INTEGER" property="failCount" />
+    <result column="excellent_rate" jdbcType="DOUBLE" property="excellentRate" />
+    <result column="pass_rate" jdbcType="DOUBLE" property="passRate" />
+    <result column="fail_rate" jdbcType="DOUBLE" property="failRate" />
+  </resultMap>
+  
+  <select id="selectAll" resultMap="BaseResultMap" parameterType="com.score.bean.TClass">
+    select class_id, class_name, class_grade
+    from t_class
+    where 1=1
+    <if test="className !=null and className !=''">
+    	and class_name like concat('%',#{className},'%')
+    </if>
+    <if test="classGrade !=null and classGrade !=''">
+    	and class_grade = #{classGrade}
+    </if>
+  </select>
+  
+  <select id="selectByPrimaryKey" parameterType="java.lang.Integer" resultMap="BaseResultMap">
+    select class_id, class_name, class_grade
+    from t_class
+    where class_id = #{classId,jdbcType=INTEGER}
+  </select>
+  
+  <insert id="insert" parameterType="com.score.bean.TClass">
+    insert into t_class (class_name, class_grade)
+    values (#{className,jdbcType=VARCHAR}, #{classGrade,jdbcType=VARCHAR})
+  </insert>
+  
+  <update id="updateByPrimaryKey" parameterType="com.score.bean.TClass">
+    update t_class
+    set class_name = #{className,jdbcType=VARCHAR},
+      class_grade = #{classGrade,jdbcType=VARCHAR}
+    where class_id = #{classId,jdbcType=INTEGER}
+  </update>
+  
+  <delete id="deleteByPrimaryKey" parameterType="java.lang.Integer">
+    delete from t_class
+    where class_id = #{classId,jdbcType=INTEGER}
+  </delete>
+  
+  <!-- 查询班级统计信息 -->
+  <select id="selectClassStatistics" resultMap="StatisticsResultMap" parameterType="java.lang.Integer">
+    SELECT 
+      c.class_id,
+      c.class_name,
+      c.class_grade,
+      COUNT(DISTINCT s.student_no) as student_count,
+      IFNULL(AVG(final_sum), 0) as avg_score,
+      IFNULL(MAX(final_sum), 0) as max_score,
+      IFNULL(MIN(final_sum), 0) as min_score,
+      SUM(CASE WHEN final_sum >= 260 THEN 1 ELSE 0 END) as excellent_count,
+      SUM(CASE WHEN final_sum >= 200 AND final_sum &lt; 260 THEN 1 ELSE 0 END) as pass_count,
+      SUM(CASE WHEN final_sum &lt; 200 THEN 1 ELSE 0 END) as fail_count,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum >= 260 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as excellent_rate,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum >= 200 AND final_sum &lt; 260 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as pass_rate,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum &lt; 200 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as fail_rate
+    FROM t_class c
+    LEFT JOIN t_student s ON c.class_id = s.class_id
+    LEFT JOIN (
+      SELECT 
+        student_id,
+        IFNULL(score1, 0) + IFNULL(score2, 0) + IFNULL(score3, 0) as final_sum
+      FROM (
+        SELECT 
+          student_id,
+          SUM(CASE WHEN score_type = '1' THEN score_value ELSE 0 END) as score1,
+          SUM(CASE WHEN score_type = '2' THEN score_value ELSE 0 END) as score2,
+          SUM(CASE WHEN score_type = '3' THEN score_value ELSE 0 END) as score3
+        FROM t_score
+        GROUP BY student_id
+      ) t
+    ) final_scores ON s.student_no = final_scores.student_id
+    WHERE c.class_id = #{classId}
+    GROUP BY c.class_id, c.class_name, c.class_grade
+  </select>
+  
+  <!-- 查询所有班级统计信息 -->
+  <select id="selectAllClassStatistics" resultMap="StatisticsResultMap">
+    SELECT 
+      c.class_id,
+      c.class_name,
+      c.class_grade,
+      COUNT(DISTINCT s.student_no) as student_count,
+      IFNULL(AVG(final_sum), 0) as avg_score,
+      IFNULL(MAX(final_sum), 0) as max_score,
+      IFNULL(MIN(final_sum), 0) as min_score,
+      SUM(CASE WHEN final_sum >= 260 THEN 1 ELSE 0 END) as excellent_count,
+      SUM(CASE WHEN final_sum >= 200 AND final_sum &lt; 260 THEN 1 ELSE 0 END) as pass_count,
+      SUM(CASE WHEN final_sum &lt; 200 THEN 1 ELSE 0 END) as fail_count,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum >= 260 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as excellent_rate,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum >= 200 AND final_sum &lt; 260 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as pass_rate,
+      CASE 
+        WHEN COUNT(DISTINCT s.student_no) > 0 
+        THEN ROUND(SUM(CASE WHEN final_sum &lt; 200 THEN 1 ELSE 0 END) * 100.0 / COUNT(DISTINCT s.student_no), 2)
+        ELSE 0 
+      END as fail_rate
+    FROM t_class c
+    LEFT JOIN t_student s ON c.class_id = s.class_id
+    LEFT JOIN (
+      SELECT 
+        student_id,
+        IFNULL(score1, 0) + IFNULL(score2, 0) + IFNULL(score3, 0) as final_sum
+      FROM (
+        SELECT 
+          student_id,
+          SUM(CASE WHEN score_type = '1' THEN score_value ELSE 0 END) as score1,
+          SUM(CASE WHEN score_type = '2' THEN score_value ELSE 0 END) as score2,
+          SUM(CASE WHEN score_type = '3' THEN score_value ELSE 0 END) as score3
+        FROM t_score
+        GROUP BY student_id
+      ) t
+    ) final_scores ON s.student_no = final_scores.student_id
+    GROUP BY c.class_id, c.class_name, c.class_grade
+    ORDER BY c.class_id
+  </select>
+</mapper>
+

@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no" />
+<title>我的成绩分析</title>
+<link rel="stylesheet" type="text/css" href="assets/admin/layui/css/layui.css" />
+<link rel="stylesheet" type="text/css" href="assets/admin/css/admin.css" />
+<style>
+	body { background: #f5f7fb; }
+	.analysis-wrap { padding: 16px; }
+	.section-title {
+		font-size: 18px; color: #333; margin: 0 0 16px;
+		display:flex; align-items:center; gap:8px;
+	}
+	.section-title::before {
+		content: ''; width: 4px; height: 18px; background: linear-gradient(180deg,#667eea,#764ba2); border-radius: 2px;
+	}
+	.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 18px; }
+	.kpi-card {
+		border-radius: 14px; padding: 18px 20px; color: #fff; position: relative; overflow: hidden;
+		box-shadow: 0 8px 22px rgba(0,0,0,0.08); transition: transform .25s ease, box-shadow .25s ease;
+	}
+	.kpi-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(0,0,0,0.15); }
+	.kpi-card .label { font-size: 13px; opacity: 0.9; }
+	.kpi-card .value { font-size: 30px; font-weight: 700; margin-top: 6px; letter-spacing: 1px; }
+	.kpi-card .icon {
+		position:absolute; right:14px; top:14px; font-size:36px; opacity:.35;
+	}
+	.kpi-1 { background: linear-gradient(135deg, #ff6b9d 0%, #ffa15a 100%); }
+	.kpi-2 { background: linear-gradient(135deg, #43cea2 0%, #185a9d 100%); }
+	.kpi-3 { background: linear-gradient(135deg, #f7971e 0%, #ffd200 100%); color:#5a3b00; }
+	.kpi-4 { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); }
+
+	.chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+	.chart-card {
+		background: #fff; border-radius: 14px; padding: 14px 16px;
+		box-shadow: 0 4px 16px rgba(0,0,0,0.05);
+	}
+	.chart-card .title { font-size: 14px; color: #555; margin-bottom: 8px; font-weight:600; }
+	.chart { width: 100%; height: 320px; }
+
+	.rank-pill {
+		display:inline-block; padding:6px 16px; border-radius:30px;
+		background: linear-gradient(135deg,#667eea,#764ba2); color:#fff; font-weight:600;
+		box-shadow: 0 6px 14px rgba(102,126,234,0.35);
+	}
+	@media (max-width: 900px) {
+		.kpi-row, .chart-row { grid-template-columns: 1fr 1fr; }
+	}
+</style>
+</head>
+<body>
+<div class="analysis-wrap">
+	<div class="section-title">我的成绩分析<span style="margin-left:auto;font-size:13px;color:#888;">实时统计 · 可视化展示</span></div>
+
+	<div style="text-align:center;margin-bottom:18px;">
+		<span class="rank-pill" id="rankPill">班级排名加载中...</span>
+	</div>
+
+	<div class="kpi-row">
+		<div class="kpi-card kpi-1"><div class="label">linux 成绩</div><div class="value" id="kpi1">--</div><i class="layui-icon icon">&#xe857;</i></div>
+		<div class="kpi-card kpi-2"><div class="label">python 成绩</div><div class="value" id="kpi2">--</div><i class="layui-icon icon">&#xe857;</i></div>
+		<div class="kpi-card kpi-3"><div class="label">mysql 成绩</div><div class="value" id="kpi3">--</div><i class="layui-icon icon">&#xe857;</i></div>
+		<div class="kpi-card kpi-4"><div class="label">总成绩</div><div class="value" id="kpiSum">--</div><i class="layui-icon icon">&#xe614;</i></div>
+	</div>
+
+	<div class="chart-row">
+		<div class="chart-card">
+			<div class="title">科目成绩对比（雷达图）</div>
+			<div id="radarChart" class="chart"></div>
+		</div>
+		<div class="chart-card">
+			<div class="title">成绩占比分析（环形图）</div>
+			<div id="pieChart" class="chart"></div>
+		</div>
+	</div>
+
+	<div class="chart-row">
+		<div class="chart-card">
+			<div class="title">总成绩进度（仪表盘）</div>
+			<div id="gaugeChart" class="chart"></div>
+		</div>
+		<div class="chart-card">
+			<div class="title">各科成绩柱状对比</div>
+			<div id="barChart" class="chart"></div>
+		</div>
+	</div>
+</div>
+
+<script src="assets/js/jquery-3.3.1.min.js"></script>
+<script src="assets/admin/layui/layui.all.js" charset="utf-8"></script>
+<script src="assets/admin/lib/echarts/echarts-all.js"></script>
+<script>
+$(function(){
+	var radar = echarts.init(document.getElementById('radarChart'));
+	var pie   = echarts.init(document.getElementById('pieChart'));
+	var gauge = echarts.init(document.getElementById('gaugeChart'));
+	var bar   = echarts.init(document.getElementById('barChart'));
+
+	function renderCharts(s1, s2, s3, sum) {
+		// 雷达图
+		radar.setOption({
+			tooltip: {},
+			polar: [{
+				indicator: [
+					{ text: 'linux',  max: 100 },
+					{ text: 'python', max: 100 },
+					{ text: 'mysql',  max: 100 }
+				],
+				radius: '70%',
+				splitArea: { areaStyle: { color: ['rgba(102,126,234,0.05)','rgba(102,126,234,0.1)'] } },
+				axisLine: { lineStyle: { color: '#ccc' } },
+				splitLine: { lineStyle: { color: '#ddd' } }
+			}],
+			series: [{
+				type: 'radar',
+				symbol: 'emptyCircle',
+				symbolSize: 6,
+				itemStyle: {
+					normal: {
+						color: '#764ba2',
+						lineStyle: { width: 2, color: '#764ba2' },
+						areaStyle: { type: 'default', color: 'rgba(118, 75, 162, 0.35)' }
+					}
+				},
+				data: [{ value: [s1, s2, s3], name: '我的成绩' }]
+			}]
+		}, true);
+
+		// 环形图
+		pie.setOption({
+			tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+			legend: { orient: 'vertical', x: 'right', y: 'center', data: ['linux','python','mysql'] },
+			series: [{
+				type: 'pie',
+				radius: ['45%','72%'],
+				center: ['38%','50%'],
+				itemStyle: {
+					normal: {
+						borderColor: '#fff', borderWidth: 3,
+						label: { show: true, formatter: '{b}\n{d}%' },
+						labelLine: { show: true }
+					}
+				},
+				data: [
+					{ value: s1, name: 'linux',  itemStyle: { normal: { color: '#ff6b9d' } } },
+					{ value: s2, name: 'python', itemStyle: { normal: { color: '#43cea2' } } },
+					{ value: s3, name: 'mysql',  itemStyle: { normal: { color: '#f7971e' } } }
+				]
+			}]
+		}, true);
+
+		// 仪表盘 - 总成绩满分300
+		gauge.setOption({
+			tooltip: { formatter: '{b}: {c}' },
+			series: [{
+				name: '总成绩',
+				type: 'gauge',
+				min: 0, max: 300,
+				splitNumber: 6,
+				radius: '88%',
+				axisLine: {
+					lineStyle: {
+						width: 18,
+						color: [
+							[0.4, '#FF5722'],
+							[0.7, '#FFB800'],
+							[1,   '#43cea2']
+						]
+					}
+				},
+				axisTick: { length: 6, lineStyle: { color: 'auto' } },
+				splitLine: { length: 18, lineStyle: { color: 'auto' } },
+				axisLabel: { textStyle: { color: '#999' } },
+				pointer: { width: 4 },
+				title: { offsetCenter: [0, '-20%'], textStyle: { color: '#666', fontSize: 14 } },
+				detail: { offsetCenter: [0, '50%'], textStyle: { color: '#333', fontSize: 26, fontWeight: 'bold' }, formatter: '{value}' },
+				data: [{ value: sum, name: '总分' }]
+			}]
+		}, true);
+
+		// 柱状图（不同颜色 + 圆角）
+		var barColors = ['#ff6b9d','#43cea2','#f7971e'];
+		var barData = [s1,s2,s3].map(function(v,i){
+			return { value: v, itemStyle: { normal: { color: barColors[i], barBorderRadius: [8,8,0,0] } } };
+		});
+		bar.setOption({
+			tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+			grid: { top: 30, left: 40, right: 20, bottom: 30, containLabel: true },
+			xAxis: [{ type: 'category', data: ['linux','python','mysql'], axisLine: { lineStyle: { color: '#aaa' } } }],
+			yAxis: [{ type: 'value', max: 100, splitLine: { lineStyle: { color: '#eee' } } }],
+			series: [{
+				name: '成绩',
+				type: 'bar',
+				barMaxWidth: 50,
+				itemStyle: { normal: { label: { show: true, position: 'top', textStyle: { color: '#555', fontWeight: 'bold' } } } },
+				data: barData
+			}]
+		}, true);
+	}
+
+	// 拉取数据
+	$.ajax({
+		url: '/score/getMyScore', type: 'POST', dataType: 'json',
+		data: { limit: 1, page: 1 },
+		success: function(result){
+			var s1=0, s2=0, s3=0, sum=0;
+			if (result && result.code === '0' && result.data && result.data.length) {
+				var d = result.data[0];
+				s1 = +d.score1 || 0; s2 = +d.score2 || 0; s3 = +d.score3 || 0;
+				sum = +d.sumScore || (s1+s2+s3);
+			}
+			$('#kpi1').text(s1);
+			$('#kpi2').text(s2);
+			$('#kpi3').text(s3);
+			$('#kpiSum').text(sum);
+			renderCharts(s1, s2, s3, sum);
+		},
+		error: function(){
+			renderCharts(0,0,0,0);
+		}
+	});
+
+	// 班级排名
+	$.ajax({
+		url: '/student/getMyClassRank', type: 'POST', dataType: 'json',
+		success: function(r){
+			if (r && r.code === '0' && r.data) {
+				$('#rankPill').html('🏆 我的班级排名：第 <b>' + r.data + '</b> 名');
+			} else {
+				$('#rankPill').text('暂无排名');
+			}
+		},
+		error: function(){ $('#rankPill').text('排名加载失败'); }
+	});
+
+	window.addEventListener('resize', function(){
+		radar.resize(); pie.resize(); gauge.resize(); bar.resize();
+	});
+});
+</script>
+</body>
+</html>
